@@ -1,0 +1,72 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>УчиПлан</title>
+<style>
+:root{--bg:#eef0ff;--card:#fff;--ink:#1d1b4b;--a:#5b4bff;--y:#ffd23f}
+@media(prefers-color-scheme:dark){:root{--bg:#14132b;--card:#222047;--ink:#f1f0ff}}
+*{box-sizing:border-box}body{margin:0;padding:20px 16px 40px;font:16px system-ui;background:var(--bg);color:var(--ink)}
+h1{margin:0;font-size:32px}section{background:var(--card);border-radius:18px;padding:16px;margin-top:14px}
+label{display:block;margin:10px 0 4px;font-weight:600}
+input,select,textarea,button{width:100%;font:inherit;color:inherit;background:var(--bg);border:2px solid transparent;border-radius:12px;padding:11px}
+button{background:var(--a);color:#fff;font-weight:700;margin-top:10px}
+.task{display:flex;gap:10px;padding:10px 0}.task input{width:22px}.done span{text-decoration:line-through;opacity:.5}
+#time{font-size:52px;text-align:center;font-weight:800}img{max-width:100%;border-radius:12px;margin-top:8px}
+progress{width:100%;accent-color:var(--y)}
+</style></head><body>
+<h1>УчиПлан 🚀</h1><div id="stats"></div>
+<section>
+<label>Предмет</label><input id="subj" placeholder="Математика">
+<label>Годовая оценка</label><select id="grade"><option>5</option><option selected>4</option><option>3</option><option>2</option></select>
+<label>Что не получается (через запятую)</label><textarea id="weak" placeholder="дроби, уравнения"></textarea>
+<label>Режим</label><select id="mode"><option value="home">Позаниматься / домашка</option><option value="test">Подготовка к контрольной</option></select>
+<div id="daysBox" hidden><label>Дней до контрольной</label><input id="days" type="number" min="1" max="14" value="3"></div>
+<label>Минут в день</label><input id="mins" type="number" min="15" max="120" value="40">
+<label>Фото задания</label><input id="photo" type="file" accept="image/*"><img id="prev" hidden alt="Фото задания">
+<div id="ocr"></div>
+<label>Задания (проверь и поправь)</label><textarea id="tasks" rows="4" placeholder="Каждое задание с новой строки"></textarea>
+<button id="make">Составить план</button>
+</section>
+<section><div id="time">25:00</div><button id="timer">Старт фокуса</button></section>
+<section id="plan">Плана пока нет. Заполни поля выше.</section>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let S={plan:[],xp:0};try{S=JSON.parse(localStorage.up)||S}catch(e){}
+const save=()=>{try{localStorage.up=JSON.stringify(S)}catch(e){}};
+$('mode').onchange=()=>$('daysBox').hidden=$('mode').value!=='test';
+$('photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ $('prev').src=URL.createObjectURL(f);$('prev').hidden=false;$('ocr').textContent='Читаю текст с фото…';
+ try{const r=await Tesseract.recognize(f,'rus+eng');$('tasks').value=r.data.text.trim();$('ocr').textContent='Готово, проверь текст ниже.'}
+ catch(err){$('ocr').textContent='Не вышло прочитать. Проверь интернет или впиши задания сам.'}};
+$('make').onclick=()=>{
+ const g=+$('grade').value,test=$('mode').value==='test';
+ const n=test?Math.min(14,Math.max(1,+$('days').value||3)):g<=3?5:3;
+ const m=Math.max(15,+$('mins').value||40),a=Math.round(m*.25),b=Math.round(m*.55),c=m-a-b;
+ const weak=$('weak').value.split(',').map(s=>s.trim()).filter(Boolean);
+ const tasks=$('tasks').value.split('\n').map(s=>s.trim()).filter(s=>s.length>3);
+ const subj=$('subj').value.trim()||'Предмет';
+ S.plan=[];
+ for(let d=0;d<n;d++){
+  const t=weak.length?weak[d%weak.length]:'главная тема';
+  const mine=tasks.filter((_,i)=>i%n===d);
+  const last=test&&d===n-1&&n>1;
+  S.plan.push({day:d+1,text:`${subj}: ${a} мин — ${g<=3?'правило и разобранный пример':'повторить правило своими словами'} (${t})`});
+  S.plan.push({day:d+1,text:`${b} мин — ${last?'пробная контрольная без подсказок':mine.length?'решить: '+mine.join('; '):g===5?'3 сложные задачи':'5 задач от простой к сложной'}`});
+  S.plan.push({day:d+1,text:`${c} мин — разобрать ошибки и объяснить тему вслух`});
+ }
+ save();draw();$('plan').scrollIntoView({behavior:'smooth'})};
+function draw(){
+ $('stats').textContent=`⭐ ${S.xp} XP · уровень ${1+Math.floor(S.xp/100)}`;
+ if(!S.plan.length)return;
+ const p=$('plan');p.innerHTML=`<progress max="${S.plan.length}" value="${S.plan.filter(x=>x.done).length}"></progress>`;
+ let day=0;S.plan.forEach(x=>{
+  if(x.day!==day){day=x.day;const h=document.createElement('h3');h.textContent='День '+day;p.append(h)}
+  const l=document.createElement('label');l.className='task'+(x.done?' done':'');
+  const c=document.createElement('input');c.type='checkbox';c.checked=!!x.done;
+  const s=document.createElement('span');s.textContent=x.text;
+  c.onchange=()=>{x.done=c.checked;S.xp+=c.checked?10:-10;save();draw()};l.append(c,s);p.append(l)})}
+let end=0,iv;$('timer').onclick=()=>{
+ if(iv){clearInterval(iv);iv=0;$('timer').textContent='Старт фокуса';$('time').textContent='25:00';return}
+ end=Date.now()+15e5;$('timer').textContent='Стоп';
+ iv=setInterval(()=>{const s=Math.max(0,Math.round((end-Date.now())/1000));$('time').textContent=String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+ if(!s){clearInterval(iv);iv=0;$('time').textContent='Перерыв! 🎉';$('timer').textContent='Старт фокуса'}},500)};
+draw();
+</script></body></html>
